@@ -1,0 +1,1113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CYBERWATCH // Global Threat Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Orbitron:wght@400;500;600;700;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* === RESET & BASE === */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg-primary:#0a0e17;--bg-secondary:#0d1220;--bg-panel:#111827;--bg-card:#151d2e;
+  --neon-blue:#00f0ff;--neon-green:#00ff88;--neon-red:#ff2255;--neon-purple:#bf5af2;
+  --neon-orange:#ff9500;--neon-cyan:#00e5ff;--neon-yellow:#ffd60a;--neon-magenta:#ff2d92;
+  --text-primary:#e0e6f0;--text-secondary:#7a8ba8;--text-dim:#3a4a6a;
+  --border:#1a2744;--border-glow:#1a3a5a;
+  --attack-ddos:#ff2255;--attack-ransomware:#bf5af2;--attack-phishing:#ff9500;
+  --attack-sqli:#00e5ff;--attack-brute:#ffd60a;--attack-zeroday:#ff2d92;--attack-mitm:#00ff88;
+  --threat-accent:var(--neon-blue);
+}
+html,body{height:100%;overflow:hidden;background:var(--bg-primary);color:var(--text-primary);font-family:'JetBrains Mono',monospace;font-size:12px}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:var(--bg-secondary)}
+::-webkit-scrollbar-thumb{background:var(--border-glow);border-radius:2px}
+
+/* === MATRIX BACKGROUND === */
+#matrix-bg{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;opacity:.04;pointer-events:none}
+
+/* === LAYOUT === */
+.app{display:grid;grid-template-rows:auto 1fr auto;grid-template-columns:240px 1fr 300px;height:100vh;position:relative;z-index:1}
+.top-bar{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:8px 16px;background:var(--bg-secondary);border-bottom:1px solid var(--border);height:56px}
+.left-sidebar{grid-row:2;grid-column:1;background:var(--bg-panel);border-right:1px solid var(--border);overflow-y:auto;padding:12px}
+.map-area{grid-row:2;grid-column:2;position:relative;overflow:hidden;background:var(--bg-primary)}
+.right-sidebar{grid-row:2;grid-column:3;background:var(--bg-panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.bottom-bar{grid-column:1/-1;background:var(--bg-secondary);border-top:1px solid var(--border);overflow:hidden;transition:height .3s ease}
+.bottom-bar.collapsed{height:36px}
+.bottom-bar.expanded{height:260px}
+
+/* === TOP BAR === */
+.logo{font-family:'Orbitron',sans-serif;font-weight:800;font-size:16px;letter-spacing:3px;background:linear-gradient(135deg,var(--neon-blue),var(--neon-green));-webkit-background-clip:text;-webkit-text-fill-color:transparent;white-space:nowrap;text-shadow:0 0 30px rgba(0,240,255,.3)}
+.logo span{font-weight:400;font-size:10px;letter-spacing:1px;display:block;background:none;-webkit-text-fill-color:var(--text-secondary)}
+.stat-card{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:6px 14px;display:flex;flex-direction:column;gap:2px}
+.stat-card .label{font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-secondary)}
+.stat-card .value{font-family:'Orbitron',sans-serif;font-size:15px;font-weight:600;color:var(--neon-blue)}
+.stat-card .value.red{color:var(--neon-red)}
+.stat-card .value.green{color:var(--neon-green)}
+.threat-level{display:flex;align-items:center;gap:8px;margin-left:auto;padding:6px 16px;border-radius:6px;border:1px solid;font-family:'Orbitron',sans-serif;font-weight:700;font-size:13px;letter-spacing:2px}
+.threat-level .dot{width:10px;height:10px;border-radius:50%;animation:pulse-dot 1s ease-in-out infinite}
+@keyframes pulse-dot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(1.4)}}
+.threat-LOW{border-color:#00ff8844;color:var(--neon-green);background:#00ff8808}
+.threat-LOW .dot{background:var(--neon-green);box-shadow:0 0 12px var(--neon-green)}
+.threat-MEDIUM{border-color:#ffd60a44;color:var(--neon-yellow);background:#ffd60a08}
+.threat-MEDIUM .dot{background:var(--neon-yellow);box-shadow:0 0 12px var(--neon-yellow)}
+.threat-HIGH{border-color:#ff950044;color:var(--neon-orange);background:#ff950008}
+.threat-HIGH .dot{background:var(--neon-orange);box-shadow:0 0 12px var(--neon-orange)}
+.threat-CRITICAL{border-color:#ff225544;color:var(--neon-red);background:#ff225508;animation:threat-flash 1.5s ease-in-out infinite}
+.threat-CRITICAL .dot{background:var(--neon-red);box-shadow:0 0 12px var(--neon-red)}
+@keyframes threat-flash{0%,100%{background:#ff225508}50%{background:#ff225518}}
+
+/* === LEFT SIDEBAR === */
+.panel-title{font-family:'Orbitron',sans-serif;font-size:10px;font-weight:600;letter-spacing:2px;color:var(--text-secondary);text-transform:uppercase;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px}
+.panel-title::before{content:'';width:3px;height:12px;background:var(--neon-blue);border-radius:1px}
+.filter-group{margin-bottom:16px}
+.filter-group label{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--text-secondary);margin-bottom:6px;display:block}
+.attack-filter{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:4px;cursor:pointer;transition:background .2s;margin-bottom:2px}
+.attack-filter:hover{background:#ffffff08}
+.attack-filter input[type=checkbox]{display:none}
+.attack-filter .check{width:14px;height:14px;border:2px solid;border-radius:3px;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0}
+.attack-filter input:checked~.check{background:var(--filter-color);border-color:var(--filter-color)}
+.attack-filter input:checked~.check::after{content:'✓';font-size:9px;color:#000;font-weight:700}
+.attack-filter .name{font-size:11px;color:var(--text-primary)}
+.attack-filter .count{margin-left:auto;font-size:10px;color:var(--text-dim);font-family:'Share Tech Mono',monospace}
+select,input[type=text]{width:100%;background:var(--bg-card);border:1px solid var(--border);color:var(--text-primary);padding:6px 10px;border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:11px;outline:none;transition:border-color .2s}
+select:focus,input:focus{border-color:var(--neon-blue)}
+.severity-btns{display:flex;gap:4px;margin-top:4px}
+.sev-btn{flex:1;padding:5px;text-align:center;border:1px solid var(--border);border-radius:4px;cursor:pointer;font-size:9px;font-weight:600;letter-spacing:1px;transition:all .2s;background:transparent}
+.sev-btn.active{color:#000}
+.sev-btn[data-sev=low]{color:#00ff88}.sev-btn[data-sev=low].active{background:#00ff88;border-color:#00ff88}
+.sev-btn[data-sev=med]{color:#ffd60a}.sev-btn[data-sev=med].active{background:#ffd60a;border-color:#ffd60a}
+.sev-btn[data-sev=high]{color:#ff9500}.sev-btn[data-sev=high].active{background:#ff9500;border-color:#ff9500}
+.sev-btn[data-sev=crit]{color:#ff2255}.sev-btn[data-sev=crit].active{background:#ff2255;border-color:#ff2255}
+
+/* === MAP === */
+#map-canvas{width:100%;height:100%;display:block}
+.map-overlay{position:absolute;bottom:12px;left:12px;display:flex;gap:8px}
+.map-btn{background:var(--bg-card);border:1px solid var(--border);color:var(--text-secondary);padding:6px 12px;border-radius:4px;cursor:pointer;font-family:'JetBrains Mono',monospace;font-size:10px;transition:all .2s}
+.map-btn:hover,.map-btn.active{border-color:var(--neon-blue);color:var(--neon-blue)}
+
+/* === RIGHT SIDEBAR === */
+.feed-header{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.feed-header .panel-title{margin-bottom:0;padding-bottom:0;border-bottom:none}
+.feed-list{flex:1;overflow-y:auto;padding:4px}
+.feed-item{padding:8px 10px;border-radius:4px;border-left:3px solid;margin-bottom:3px;cursor:pointer;transition:background .2s;animation:feed-in .3s ease-out}
+.feed-item:hover{background:#ffffff08}
+@keyframes feed-in{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+.feed-item .fi-top{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+.feed-item .fi-type{font-size:9px;font-weight:600;text-transform:uppercase;letter-spacing:1px}
+.feed-item .fi-time{margin-left:auto;font-size:9px;color:var(--text-dim);font-family:'Share Tech Mono',monospace}
+.feed-item .fi-detail{font-size:10px;color:var(--text-secondary)}
+.feed-item .fi-detail .ip{color:var(--neon-blue)}
+.feed-item .fi-sev{display:inline-block;font-size:8px;padding:1px 5px;border-radius:2px;font-weight:600;margin-left:4px}
+
+/* === BOTTOM BAR === */
+.bottom-toggle{height:36px;display:flex;align-items:center;padding:0 16px;cursor:pointer;user-select:none;gap:8px}
+.bottom-toggle .panel-title{margin-bottom:0;padding-bottom:0;border-bottom:none}
+.bottom-toggle .arrow{color:var(--text-secondary);transition:transform .3s}
+.bottom-bar.expanded .bottom-toggle .arrow{transform:rotate(180deg)}
+.bottom-content{display:flex;height:224px;overflow:hidden}
+.ip-detail{flex:1;padding:12px 16px;display:flex;gap:20px;overflow:auto}
+.ip-card{background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:14px;min-width:200px}
+.ip-card h4{font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:2px;color:var(--text-secondary);text-transform:uppercase;margin-bottom:8px}
+.ip-row{display:flex;justify-content:space-between;padding:3px 0;font-size:11px}
+.ip-row .k{color:var(--text-secondary)}
+.ip-row .v{color:var(--text-primary);font-weight:500}
+.gauge-container{width:120px;height:120px;position:relative;margin:0 auto}
+.analytics-panel{display:none;flex:1;padding:12px;gap:12px}
+.analytics-panel.active{display:flex}
+.ip-detail-panel{display:flex;flex:1}
+.ip-detail-panel.hidden{display:none}
+.chart-box{flex:1;background:var(--bg-card);border:1px solid var(--border);border-radius:6px;padding:10px;position:relative;min-width:0}
+.chart-box h4{font-family:'Orbitron',sans-serif;font-size:9px;letter-spacing:2px;color:var(--text-secondary);text-transform:uppercase;margin-bottom:6px}
+.bottom-tabs{display:flex;gap:2px;margin-left:auto}
+.bottom-tab{padding:4px 12px;font-size:9px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;color:var(--text-secondary);border-radius:3px;transition:all .2s}
+.bottom-tab.active{color:var(--neon-blue);background:#00f0ff10}
+
+/* === SCANLINE OVERLAY === */
+.scanline{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px);opacity:.5}
+
+/* === ANIMATIONS === */
+@keyframes glow-text{0%,100%{text-shadow:0 0 10px currentColor}50%{text-shadow:0 0 20px currentColor,0 0 40px currentColor}}
+.glow{animation:glow-text 2s ease-in-out infinite}
+</style>
+</head>
+<body>
+
+<canvas id="matrix-bg"></canvas>
+<div class="scanline"></div>
+
+<div class="app">
+  <!-- TOP BAR -->
+  <div class="top-bar">
+    <div class="logo">CYBERWATCH<span>Global Threat Intelligence Platform</span></div>
+    <div class="stat-card" id="data-source-card" style="border-color:#ffd60a44;cursor:pointer" onclick="toggleDataSource()"><span class="label">Data Source</span><span class="value" id="stat-source" style="font-size:10px;color:var(--neon-yellow)">SIMULATED</span></div>
+    <div class="stat-card"><span class="label">Total Attacks</span><span class="value" id="stat-total">0</span></div>
+    <div class="stat-card"><span class="label">Attacks/sec</span><span class="value green" id="stat-rate">0.0</span></div>
+    <div class="stat-card"><span class="label">Top Target</span><span class="value" id="stat-target">—</span></div>
+    <div class="stat-card"><span class="label">Top Attack</span><span class="value red" id="stat-attack">—</span></div>
+    <div class="threat-level threat-LOW" id="threat-indicator">
+      <div class="dot"></div>
+      <span id="threat-text">LOW</span>
+    </div>
+  </div>
+
+  <!-- LEFT SIDEBAR -->
+  <div class="left-sidebar">
+    <div class="panel-title">Attack Filters</div>
+    <div class="filter-group">
+      <label>Attack Type</label>
+      <div id="attack-type-filters"></div>
+    </div>
+    <div class="filter-group">
+      <label>Severity</label>
+      <div class="severity-btns">
+        <div class="sev-btn active" data-sev="low" onclick="toggleSev(this)">LOW</div>
+        <div class="sev-btn active" data-sev="med" onclick="toggleSev(this)">MED</div>
+        <div class="sev-btn active" data-sev="high" onclick="toggleSev(this)">HIGH</div>
+        <div class="sev-btn active" data-sev="crit" onclick="toggleSev(this)">CRIT</div>
+      </div>
+    </div>
+    <div class="filter-group">
+      <label>Search IP</label>
+      <input type="text" id="ip-search" placeholder="e.g. 192.168.1.1" oninput="applyFilters()">
+    </div>
+    <div class="filter-group">
+      <label>Source Country</label>
+      <select id="filter-source"><option value="">All Sources</option></select>
+    </div>
+    <div class="filter-group">
+      <label>Target Country</label>
+      <select id="filter-target"><option value="">All Targets</option></select>
+    </div>
+    <div class="filter-group" style="margin-top:20px;">
+      <div class="panel-title">Network Stats</div>
+      <div id="net-stats" style="font-size:10px;color:var(--text-secondary);line-height:1.8"></div>
+    </div>
+  </div>
+
+  <!-- MAP -->
+  <div class="map-area">
+    <canvas id="map-canvas"></canvas>
+    <div class="map-overlay">
+      <div class="map-btn active" onclick="toggleMapLayer(this,'attacks')">Attacks</div>
+      <div class="map-btn active" onclick="toggleMapLayer(this,'radar')">Radar</div>
+      <div class="map-btn" onclick="toggleMapLayer(this,'heatmap')">Heatmap</div>
+      <div class="map-btn" onclick="toggleAnalytics()">Analytics</div>
+    </div>
+  </div>
+
+  <!-- RIGHT SIDEBAR -->
+  <div class="right-sidebar">
+    <div class="feed-header">
+      <div class="panel-title">Live Attack Feed</div>
+      <span id="feed-count" style="font-size:10px;color:var(--text-dim);font-family:'Share Tech Mono',monospace">0 events</span>
+    </div>
+    <div class="feed-list" id="feed-list"></div>
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <div class="bottom-bar collapsed" id="bottom-bar">
+    <div class="bottom-toggle" onclick="toggleBottom()">
+      <div class="panel-title">Intelligence Panel</div>
+      <div class="bottom-tabs">
+        <div class="bottom-tab active" onclick="event.stopPropagation();switchBottomTab('ip')">IP Detail</div>
+        <div class="bottom-tab" onclick="event.stopPropagation();switchBottomTab('analytics')">Analytics</div>
+      </div>
+      <div class="arrow">▲</div>
+    </div>
+    <div class="bottom-content">
+      <div class="ip-detail-panel ip-detail" id="ip-detail-panel">
+        <div class="ip-card">
+          <h4>IP Information</h4>
+          <div id="ip-info-content"><div style="color:var(--text-dim);font-size:11px;padding:20px 0">Click an attack in the feed to inspect</div></div>
+        </div>
+        <div class="ip-card">
+          <h4>Threat Assessment</h4>
+          <div id="gauge-area"><canvas id="gauge-canvas" width="160" height="100"></canvas><div id="gauge-label" style="text-align:center;font-family:Orbitron;font-size:18px;color:var(--neon-red);margin-top:4px">—</div></div>
+        </div>
+        <div class="ip-card" style="flex:1">
+          <h4>Attack History</h4>
+          <div id="ip-history" style="overflow-y:auto;max-height:160px"><div style="color:var(--text-dim);font-size:11px">No data</div></div>
+        </div>
+      </div>
+      <div class="analytics-panel" id="analytics-panel">
+        <div class="chart-box"><h4>Attacks Over Time</h4><canvas id="chart-timeline"></canvas></div>
+        <div class="chart-box"><h4>Attack Distribution</h4><canvas id="chart-donut"></canvas></div>
+        <div class="chart-box"><h4>Top Source Countries</h4><canvas id="chart-countries"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// === DATA: Cities with coordinates (lon, lat) ===
+const CITIES = [
+  {name:"New York",country:"US",lat:40.71,lon:-74.01},{name:"Los Angeles",country:"US",lat:34.05,lon:-118.24},
+  {name:"Chicago",country:"US",lat:41.88,lon:-87.63},{name:"Washington DC",country:"US",lat:38.91,lon:-77.04},
+  {name:"Miami",country:"US",lat:25.76,lon:-80.19},{name:"Dallas",country:"US",lat:32.78,lon:-96.80},
+  {name:"San Francisco",country:"US",lat:37.77,lon:-122.42},{name:"Seattle",country:"US",lat:47.61,lon:-122.33},
+  {name:"London",country:"GB",lat:51.51,lon:-0.13},{name:"Paris",country:"FR",lat:48.86,lon:2.35},
+  {name:"Berlin",country:"DE",lat:52.52,lon:13.41},{name:"Frankfurt",country:"DE",lat:50.11,lon:8.68},
+  {name:"Amsterdam",country:"NL",lat:52.37,lon:4.90},{name:"Moscow",country:"RU",lat:55.76,lon:37.62},
+  {name:"St Petersburg",country:"RU",lat:59.93,lon:30.32},{name:"Beijing",country:"CN",lat:39.90,lon:116.40},
+  {name:"Shanghai",country:"CN",lat:31.23,lon:121.47},{name:"Shenzhen",country:"CN",lat:22.54,lon:114.06},
+  {name:"Guangzhou",country:"CN",lat:23.13,lon:113.26},{name:"Tokyo",country:"JP",lat:35.68,lon:139.69},
+  {name:"Osaka",country:"JP",lat:34.69,lon:135.50},{name:"Seoul",country:"KR",lat:37.57,lon:126.98},
+  {name:"Mumbai",country:"IN",lat:19.08,lon:72.88},{name:"Delhi",country:"IN",lat:28.61,lon:77.21},
+  {name:"Bangalore",country:"IN",lat:12.97,lon:77.59},{name:"São Paulo",country:"BR",lat:-23.55,lon:-46.63},
+  {name:"Rio de Janeiro",country:"BR",lat:-22.91,lon:-43.17},{name:"Buenos Aires",country:"AR",lat:-34.60,lon:-58.38},
+  {name:"Toronto",country:"CA",lat:43.65,lon:-79.38},{name:"Sydney",country:"AU",lat:-33.87,lon:151.21},
+  {name:"Melbourne",country:"AU",lat:-37.81,lon:144.96},{name:"Singapore",country:"SG",lat:1.35,lon:103.82},
+  {name:"Dubai",country:"AE",lat:25.20,lon:55.27},{name:"Tel Aviv",country:"IL",lat:32.09,lon:34.78},
+  {name:"Istanbul",country:"TR",lat:41.01,lon:28.98},{name:"Cairo",country:"EG",lat:30.04,lon:31.24},
+  {name:"Lagos",country:"NG",lat:6.52,lon:3.38},{name:"Nairobi",country:"KE",lat:-1.29,lon:36.82},
+  {name:"Johannesburg",country:"ZA",lat:-26.20,lon:28.05},{name:"Cape Town",country:"ZA",lat:-33.93,lon:18.42},
+  {name:"Warsaw",country:"PL",lat:52.23,lon:21.01},{name:"Stockholm",country:"SE",lat:59.33,lon:18.07},
+  {name:"Oslo",country:"NO",lat:59.91,lon:10.75},{name:"Helsinki",country:"FI",lat:60.17,lon:24.94},
+  {name:"Rome",country:"IT",lat:41.90,lon:12.50},{name:"Madrid",country:"ES",lat:40.42,lon:-3.70},
+  {name:"Lisbon",country:"PT",lat:38.72,lon:-9.14},{name:"Vienna",country:"AT",lat:48.21,lon:16.37},
+  {name:"Zurich",country:"CH",lat:47.38,lon:8.54},{name:"Bangkok",country:"TH",lat:13.76,lon:100.50},
+  {name:"Hanoi",country:"VN",lat:21.03,lon:105.85},{name:"Jakarta",country:"ID",lat:-6.21,lon:106.85},
+  {name:"Kuala Lumpur",country:"MY",lat:3.14,lon:101.69},{name:"Taipei",country:"TW",lat:25.03,lon:121.57},
+  {name:"Manila",country:"PH",lat:14.60,lon:120.98},{name:"Mexico City",country:"MX",lat:19.43,lon:-99.13},
+  {name:"Bogotá",country:"CO",lat:4.71,lon:-74.07},{name:"Santiago",country:"CL",lat:-33.45,lon:-70.67},
+  {name:"Lima",country:"PE",lat:-12.05,lon:-77.04},{name:"Bucharest",country:"RO",lat:44.43,lon:26.10},
+  {name:"Kyiv",country:"UA",lat:50.45,lon:30.52},{name:"Prague",country:"CZ",lat:50.08,lon:14.44},
+  {name:"Budapest",country:"HU",lat:47.50,lon:19.04},{name:"Tehran",country:"IR",lat:35.69,lon:51.39},
+  {name:"Riyadh",country:"SA",lat:24.71,lon:46.67},{name:"Pyongyang",country:"KP",lat:39.02,lon:125.75},
+];
+
+const COUNTRY_NAMES = {US:"United States",GB:"United Kingdom",FR:"France",DE:"Germany",NL:"Netherlands",RU:"Russia",CN:"China",JP:"Japan",KR:"South Korea",IN:"India",BR:"Brazil",AR:"Argentina",CA:"Canada",AU:"Australia",SG:"Singapore",AE:"UAE",IL:"Israel",TR:"Turkey",EG:"Egypt",NG:"Nigeria",KE:"Kenya",ZA:"South Africa",PL:"Poland",SE:"Sweden",NO:"Norway",FI:"Finland",IT:"Italy",ES:"Spain",PT:"Portugal",AT:"Austria",CH:"Switzerland",TH:"Thailand",VN:"Vietnam",ID:"Indonesia",MY:"Malaysia",TW:"Taiwan",PH:"Philippines",MX:"Mexico",CO:"Colombia",CL:"Chile",PE:"Peru",RO:"Romania",UA:"Ukraine",CZ:"Czechia",HU:"Hungary",IR:"Iran",SA:"Saudi Arabia",KP:"North Korea"};
+const COUNTRY_FLAGS = {US:"🇺🇸",GB:"🇬🇧",FR:"🇫🇷",DE:"🇩🇪",NL:"🇳🇱",RU:"🇷🇺",CN:"🇨🇳",JP:"🇯🇵",KR:"🇰🇷",IN:"🇮🇳",BR:"🇧🇷",AR:"🇦🇷",CA:"🇨🇦",AU:"🇦🇺",SG:"🇸🇬",AE:"🇦🇪",IL:"🇮🇱",TR:"🇹🇷",EG:"🇪🇬",NG:"🇳🇬",KE:"🇰🇪",ZA:"🇿🇦",PL:"🇵🇱",SE:"🇸🇪",NO:"🇳🇴",FI:"🇫🇮",IT:"🇮🇹",ES:"🇪🇸",PT:"🇵🇹",AT:"🇦🇹",CH:"🇨🇭",TH:"🇹🇭",VN:"🇻🇳",ID:"🇮🇩",MY:"🇲🇾",TW:"🇹🇼",PH:"🇵🇭",MX:"🇲🇽",CO:"🇨🇴",CL:"🇨🇱",PE:"🇵🇪",RO:"🇷🇴",UA:"🇺🇦",CZ:"🇨🇿",HU:"🇭🇺",IR:"🇮🇷",SA:"🇸🇦",KP:"🇰🇵"};
+const IP_RANGES = {US:["104","172","64","23"],GB:["81","86","51"],FR:["90","82","176"],DE:["85","89","178"],RU:["95","185","46","91"],CN:["114","116","58","61","220"],JP:["126","153","210"],KR:["121","175","211"],IN:["103","106","49"],BR:["177","186","200"],CA:["99","142","192"],AU:["101","103","203"],SG:["103","118"],AE:["82","94"],IL:["84","212"],TR:["78","88"],EG:["41","102"],NG:["105","197"],KE:["102","196"],ZA:["105","154"],PL:["83","89"],SE:["79","85"],NO:["77","84"],FI:["91","95"],IT:["79","93"],ES:["83","88"],PT:["85","89"],AT:["77","91"],CH:["85","178"],TH:["49","110"],VN:["14","113"],ID:["103","114"],MY:["60","115"],TW:["61","114"],PH:["49","112"],MX:["187","189"],CO:["181","186"],CL:["152","190"],PE:["161","190"],RO:["79","86"],UA:["91","93"],CZ:["77","89"],HU:["84","89"],IR:["5","78"],SA:["89","188"],KP:["175","210"]};
+
+const ATTACK_TYPES = [
+  {id:"ddos",name:"DDoS",color:"#ff2255",weight:25},
+  {id:"ransomware",name:"Ransomware",color:"#bf5af2",weight:15},
+  {id:"phishing",name:"Phishing",color:"#ff9500",weight:22},
+  {id:"sqli",name:"SQL Injection",color:"#00e5ff",weight:14},
+  {id:"brute",name:"Brute Force",color:"#ffd60a",weight:12},
+  {id:"zeroday",name:"Zero-Day",color:"#ff2d92",weight:5},
+  {id:"mitm",name:"MitM",color:"#00ff88",weight:7}
+];
+const SEVERITIES = ["low","med","high","crit"];
+const SEV_COLORS = {low:"#00ff88",med:"#ffd60a",high:"#ff9500",crit:"#ff2255"};
+const SOURCE_WEIGHTS = {CN:20,RU:18,US:8,KP:10,IR:8,BR:5,IN:6,NG:4,RO:5,UA:4};
+const TARGET_WEIGHTS = {US:22,GB:12,DE:10,FR:8,JP:6,KR:5,AU:4,CA:5,SG:3,NL:3};
+
+// === STATE ===
+let attacks = [];
+let allAttacks = [];
+let activeAttacks = [];
+let totalCount = 0;
+let rateBuffer = [];
+let selectedAttack = null;
+let mapLayers = {attacks:true,radar:true,heatmap:false};
+let attackCounts = {};
+let countryCounts = {};
+let sourceCountryCounts = {};
+let typeCounts = {};
+let filters = {types:new Set(ATTACK_TYPES.map(a=>a.id)),severities:new Set(SEVERITIES),ip:"",source:"",target:""};
+let timelineData = new Array(60).fill(0);
+let analyticsVisible = false;
+let timelineChart, donutChart, countriesChart;
+
+// === GENERATE IP ===
+function genIP(country) {
+  const ranges = IP_RANGES[country] || ["10"];
+  const base = ranges[Math.floor(Math.random()*ranges.length)];
+  return `${base}.${Math.floor(Math.random()*256)}.${Math.floor(Math.random()*256)}.${Math.floor(Math.random()*256)}`;
+}
+
+// === PICK WEIGHTED ===
+function pickWeighted(weights) {
+  const entries = Object.entries(weights);
+  const total = entries.reduce((s,[,w])=>s+w,0);
+  let r = Math.random()*total;
+  for (const [k,w] of entries) { r-=w; if(r<=0) return k; }
+  return entries[0][0];
+}
+
+function pickAttackType() {
+  const total = ATTACK_TYPES.reduce((s,a)=>s+a.weight,0);
+  let r = Math.random()*total;
+  for (const a of ATTACK_TYPES) { r-=a.weight; if(r<=0) return a; }
+  return ATTACK_TYPES[0];
+}
+
+function pickCity(country) {
+  const cc = CITIES.filter(c=>c.country===country);
+  return cc.length ? cc[Math.floor(Math.random()*cc.length)] : CITIES[Math.floor(Math.random()*CITIES.length)];
+}
+
+function pickSeverity(attackType) {
+  if(attackType.id==="zeroday") return Math.random()<.7?"crit":"high";
+  if(attackType.id==="ransomware") return Math.random()<.5?"high":"crit";
+  const r = Math.random();
+  if(r<.35) return "low";
+  if(r<.65) return "med";
+  if(r<.85) return "high";
+  return "crit";
+}
+
+// === GENERATE ATTACK ===
+function generateAttack() {
+  const srcCountry = pickWeighted(SOURCE_WEIGHTS);
+  let tgtCountry = pickWeighted(TARGET_WEIGHTS);
+  while(tgtCountry===srcCountry) tgtCountry = pickWeighted(TARGET_WEIGHTS);
+  const srcCity = pickCity(srcCountry);
+  const tgtCity = pickCity(tgtCountry);
+  const type = pickAttackType();
+  const sev = pickSeverity(type);
+  return {
+    id: Math.random().toString(36).substr(2,9),
+    timestamp: new Date(),
+    srcIP: genIP(srcCountry),
+    srcCountry, srcCity: srcCity.name, srcLat: srcCity.lat, srcLon: srcCity.lon,
+    tgtCountry, tgtCity: tgtCity.name, tgtLat: tgtCity.lat, tgtLon: tgtCity.lon,
+    type, severity: sev,
+    progress: 0, alive: true, opacity: 1
+  };
+}
+
+// === MAP PROJECTION (Mercator) ===
+let mapW, mapH, canvas, ctx;
+function lonLatToXY(lon, lat) {
+  const x = (lon + 180) / 360 * mapW;
+  const latRad = lat * Math.PI / 180;
+  const mercN = Math.log(Math.tan(Math.PI/4 + latRad/2));
+  const y = mapH/2 - (mercN / Math.PI) * mapH/2;
+  return [x, y];
+}
+
+// === MATRIX BACKGROUND ===
+function initMatrix() {
+  const c = document.getElementById('matrix-bg');
+  const cx = c.getContext('2d');
+  c.width = window.innerWidth; c.height = window.innerHeight;
+  const cols = Math.floor(c.width/14);
+  const drops = new Array(cols).fill(1);
+  const chars = "01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
+  function draw() {
+    cx.fillStyle = 'rgba(10,14,23,0.05)';
+    cx.fillRect(0,0,c.width,c.height);
+    cx.fillStyle = '#00f0ff';
+    cx.font = '12px Share Tech Mono';
+    for(let i=0;i<cols;i++){
+      const ch = chars[Math.floor(Math.random()*chars.length)];
+      cx.fillText(ch,i*14,drops[i]*14);
+      if(drops[i]*14>c.height && Math.random()>.975) drops[i]=0;
+      drops[i]++;
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// === DRAW MAP ===
+function drawGrid() {
+  ctx.strokeStyle = '#0d1a2a';
+  ctx.lineWidth = 0.5;
+  for(let lon=-180;lon<=180;lon+=30){
+    const [x] = lonLatToXY(lon,0);
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,mapH); ctx.stroke();
+  }
+  for(let lat=-60;lat<=80;lat+=20){
+    const [,y] = lonLatToXY(0,lat);
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(mapW,y); ctx.stroke();
+  }
+}
+
+// Simple land outlines as dots for major landmasses
+const LAND_POINTS = [];
+function generateLandPoints() {
+  // Generate approximate land area dots
+  const regions = [
+    // North America
+    {lonMin:-130,lonMax:-60,latMin:25,latMax:55,density:.3},
+    {lonMin:-170,lonMax:-130,latMin:55,latMax:72,density:.15},
+    // South America
+    {lonMin:-82,lonMax:-35,latMin:-55,latMax:12,density:.25},
+    // Europe
+    {lonMin:-10,lonMax:40,latMin:36,latMax:70,density:.4},
+    // Africa
+    {lonMin:-18,lonMax:52,latMin:-35,latMax:37,density:.2},
+    // Asia
+    {lonMin:40,lonMax:145,latMin:10,latMax:55,density:.2},
+    {lonMin:60,lonMax:180,latMin:55,latMax:72,density:.1},
+    // Australia
+    {lonMin:113,lonMax:154,latMin:-40,latMax:-11,density:.15},
+    // India
+    {lonMin:68,lonMax:90,latMin:8,latMax:35,density:.35},
+    // Southeast Asia
+    {lonMin:95,lonMax:140,latMin:-8,latMax:20,density:.2},
+  ];
+  for(const r of regions){
+    const step = 2;
+    for(let lon=r.lonMin;lon<r.lonMax;lon+=step){
+      for(let lat=r.latMin;lat<r.latMax;lat+=step){
+        if(Math.random()<r.density) LAND_POINTS.push([lon+Math.random()*step, lat+Math.random()*step]);
+      }
+    }
+  }
+}
+generateLandPoints();
+
+function drawLand() {
+  ctx.fillStyle = '#0f1b2d';
+  for(const [lon,lat] of LAND_POINTS){
+    const [x,y] = lonLatToXY(lon,lat);
+    ctx.fillRect(x-1,y-1,2.5,2.5);
+  }
+}
+
+let radarAngle = 0;
+function drawRadar() {
+  if(!mapLayers.radar) return;
+  const cx = mapW * 0.48, cy = mapH * 0.42, r = Math.min(mapW,mapH)*0.35;
+  radarAngle += 0.008;
+  const grad = ctx.createConicalGradient ? null : null;
+  // Draw sweep
+  ctx.save();
+  ctx.globalAlpha = 0.12;
+  ctx.beginPath();
+  ctx.moveTo(cx,cy);
+  ctx.arc(cx,cy,r,radarAngle,radarAngle+0.5);
+  ctx.closePath();
+  const g = ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+  g.addColorStop(0,'#00f0ff');
+  g.addColorStop(1,'transparent');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+  // Sweep line
+  ctx.save();
+  ctx.globalAlpha = 0.3;
+  ctx.strokeStyle = '#00f0ff';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx,cy);
+  ctx.lineTo(cx+Math.cos(radarAngle)*r, cy+Math.sin(radarAngle)*r);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawHeatmap() {
+  if(!mapLayers.heatmap) return;
+  for(const atk of allAttacks.slice(-200)){
+    const [x,y] = lonLatToXY(atk.tgtLon, atk.tgtLat);
+    const g = ctx.createRadialGradient(x,y,0,x,y,20);
+    g.addColorStop(0, atk.type.color+'30');
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.fillRect(x-20,y-20,40,40);
+  }
+}
+
+function drawCityDots() {
+  ctx.fillStyle = '#1a3050';
+  for(const city of CITIES){
+    const [x,y] = lonLatToXY(city.lon, city.lat);
+    ctx.beginPath(); ctx.arc(x,y,1.5,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawAttacks(t) {
+  if(!mapLayers.attacks) return;
+  for(let i=activeAttacks.length-1;i>=0;i--){
+    const atk = activeAttacks[i];
+    if(!matchesFilter(atk)){continue}
+    atk.progress += 0.008 + Math.random()*0.004;
+    if(atk.progress >= 1){
+      atk.progress = 1;
+      atk.opacity -= 0.02;
+      if(atk.opacity <= 0){
+        activeAttacks.splice(i,1);
+        continue;
+      }
+    }
+    const [sx,sy] = lonLatToXY(atk.srcLon, atk.srcLat);
+    const [tx,ty] = lonLatToXY(atk.tgtLon, atk.tgtLat);
+
+    // Arc control point
+    const mx = (sx+tx)/2, my = (sy+ty)/2;
+    const dist = Math.sqrt((tx-sx)**2+(ty-sy)**2);
+    const bulge = -dist * 0.25;
+    const angle = Math.atan2(ty-sy,tx-sx) + Math.PI/2;
+    const cpx = mx + Math.cos(angle)*bulge;
+    const cpy = my + Math.sin(angle)*bulge;
+
+    // Draw arc trail
+    ctx.save();
+    ctx.globalAlpha = atk.opacity * 0.5;
+    ctx.strokeStyle = atk.type.color;
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = atk.type.color;
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    // Draw partial arc up to progress
+    const steps = Math.floor(atk.progress * 40);
+    for(let s=0;s<=steps;s++){
+      const p = s/40;
+      const px = (1-p)*(1-p)*sx + 2*(1-p)*p*cpx + p*p*tx;
+      const py = (1-p)*(1-p)*sy + 2*(1-p)*p*cpy + p*p*ty;
+      if(s===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Draw head particle
+    if(atk.progress < 1){
+      const p = atk.progress;
+      const hx = (1-p)*(1-p)*sx + 2*(1-p)*p*cpx + p*p*tx;
+      const hy = (1-p)*(1-p)*sy + 2*(1-p)*p*cpy + p*p*ty;
+      ctx.save();
+      ctx.globalAlpha = atk.opacity;
+      ctx.fillStyle = atk.type.color;
+      ctx.shadowColor = atk.type.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath(); ctx.arc(hx,hy,3,0,Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Source pulse
+    ctx.save();
+    ctx.globalAlpha = atk.opacity * 0.3;
+    ctx.strokeStyle = atk.type.color;
+    ctx.lineWidth = 1;
+    const pulseR = 4 + (Math.sin(t/300 + atk.srcLat)*3);
+    ctx.beginPath(); ctx.arc(sx,sy,pulseR,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+
+    // Target pulse on impact
+    if(atk.progress >= 1){
+      ctx.save();
+      ctx.globalAlpha = atk.opacity * 0.6;
+      const impR = 6 + (1-atk.opacity)*20;
+      ctx.strokeStyle = atk.type.color;
+      ctx.lineWidth = 2 * atk.opacity;
+      ctx.shadowColor = atk.type.color;
+      ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.arc(tx,ty,impR,0,Math.PI*2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+function matchesFilter(atk) {
+  if(!filters.types.has(atk.type.id)) return false;
+  if(!filters.severities.has(atk.severity)) return false;
+  if(filters.ip && !atk.srcIP.includes(filters.ip)) return false;
+  if(filters.source && atk.srcCountry !== filters.source) return false;
+  if(filters.target && atk.tgtCountry !== filters.target) return false;
+  return true;
+}
+
+// === RENDER LOOP ===
+function render(t) {
+  ctx.clearRect(0,0,mapW,mapH);
+  drawGrid();
+  drawLand();
+  drawHeatmap();
+  drawCityDots();
+  drawRadar();
+  drawAttacks(t);
+  requestAnimationFrame(render);
+}
+
+// === INIT MAP ===
+function initMap() {
+  canvas = document.getElementById('map-canvas');
+  ctx = canvas.getContext('2d');
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width * devicePixelRatio;
+    canvas.height = rect.height * devicePixelRatio;
+    canvas.style.width = rect.width+'px';
+    canvas.style.height = rect.height+'px';
+    ctx.scale(devicePixelRatio, devicePixelRatio);
+    mapW = rect.width; mapH = rect.height;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  requestAnimationFrame(render);
+}
+
+// === FEED ===
+function addFeedItem(atk) {
+  if(!matchesFilter(atk)) return;
+  const list = document.getElementById('feed-list');
+  const el = document.createElement('div');
+  el.className = 'feed-item';
+  el.style.borderLeftColor = atk.type.color;
+  const ts = atk.timestamp.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const sevBg = SEV_COLORS[atk.severity]+'30';
+  const sevCol = SEV_COLORS[atk.severity];
+  el.innerHTML = `<div class="fi-top"><span class="fi-type" style="color:${atk.type.color}">${atk.type.name}</span><span class="fi-sev" style="background:${sevBg};color:${sevCol}">${atk.severity.toUpperCase()}</span><span class="fi-time">${ts}</span></div><div class="fi-detail">${COUNTRY_FLAGS[atk.srcCountry]||''} <span class="ip">${atk.srcIP}</span> → ${COUNTRY_FLAGS[atk.tgtCountry]||''} ${atk.tgtCity}, ${COUNTRY_NAMES[atk.tgtCountry]||atk.tgtCountry}</div>`;
+  el.onclick = () => showIPDetail(atk);
+  list.prepend(el);
+  // Keep max 100 items
+  while(list.children.length > 100) list.lastChild.remove();
+  document.getElementById('feed-count').textContent = `${Math.min(list.children.length,allAttacks.length)} events`;
+}
+
+// === IP DETAIL ===
+function showIPDetail(atk) {
+  selectedAttack = atk;
+  const bb = document.getElementById('bottom-bar');
+  bb.classList.remove('collapsed'); bb.classList.add('expanded');
+
+  const asn = `AS${10000+Math.floor(Math.random()*55000)}`;
+  const isps = ["CloudFlare Inc","Hetzner Online","OVH SAS","DigitalOcean","Amazon AWS","Alibaba Cloud","Rostelecom","China Telecom","BSNL","Korea Telecom","NTT Communications","Telia Company"];
+  const isp = isps[Math.floor(Math.random()*isps.length)];
+  const threatScore = atk.severity==="crit"?85+Math.floor(Math.random()*15):atk.severity==="high"?60+Math.floor(Math.random()*25):atk.severity==="med"?30+Math.floor(Math.random()*30):Math.floor(Math.random()*30);
+
+  document.getElementById('ip-info-content').innerHTML = `
+    <div class="ip-row"><span class="k">IP Address</span><span class="v" style="color:var(--neon-blue)">${atk.srcIP}</span></div>
+    <div class="ip-row"><span class="k">ASN</span><span class="v">${asn}</span></div>
+    <div class="ip-row"><span class="k">ISP</span><span class="v">${isp}</span></div>
+    <div class="ip-row"><span class="k">Location</span><span class="v">${COUNTRY_FLAGS[atk.srcCountry]} ${atk.srcCity}, ${COUNTRY_NAMES[atk.srcCountry]}</span></div>
+    <div class="ip-row"><span class="k">Target</span><span class="v">${COUNTRY_FLAGS[atk.tgtCountry]} ${atk.tgtCity}, ${COUNTRY_NAMES[atk.tgtCountry]}</span></div>
+    <div class="ip-row"><span class="k">Attack</span><span class="v" style="color:${atk.type.color}">${atk.type.name}</span></div>
+    <div class="ip-row"><span class="k">Severity</span><span class="v" style="color:${SEV_COLORS[atk.severity]}">${atk.severity.toUpperCase()}</span></div>
+    <div class="ip-row"><span class="k">Threat Score</span><span class="v" style="color:${threatScore>70?'var(--neon-red)':threatScore>40?'var(--neon-orange)':'var(--neon-green)'}">${threatScore}/100</span></div>
+  `;
+
+  // Gauge
+  drawGauge(threatScore);
+
+  // History
+  const hist = allAttacks.filter(a=>a.srcCountry===atk.srcCountry).slice(-10);
+  document.getElementById('ip-history').innerHTML = hist.map(h=>{
+    const ts = h.timestamp.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    return `<div style="padding:3px 0;font-size:10px;border-bottom:1px solid #1a274433"><span style="color:${h.type.color}">${h.type.name}</span> <span style="color:var(--text-dim)">${ts}</span> → ${COUNTRY_FLAGS[h.tgtCountry]} ${h.tgtCity}</div>`;
+  }).join('');
+}
+
+function drawGauge(score) {
+  const c = document.getElementById('gauge-canvas');
+  const cx = c.getContext('2d');
+  cx.clearRect(0,0,160,100);
+  const centerX=80,centerY=85,radius=60;
+  // Background arc
+  cx.beginPath(); cx.arc(centerX,centerY,radius,Math.PI,0); cx.lineWidth=10; cx.strokeStyle='#1a2744'; cx.stroke();
+  // Score arc
+  const angle = Math.PI + (score/100)*Math.PI;
+  const color = score>70?'#ff2255':score>40?'#ff9500':'#00ff88';
+  cx.beginPath(); cx.arc(centerX,centerY,radius,Math.PI,angle); cx.lineWidth=10; cx.strokeStyle=color;
+  cx.shadowColor=color; cx.shadowBlur=15; cx.stroke(); cx.shadowBlur=0;
+  document.getElementById('gauge-label').textContent = score+'/100';
+  document.getElementById('gauge-label').style.color = color;
+}
+
+// === STATS ===
+function updateStats() {
+  const animateNum = (el,target) => {
+    const current = parseInt(el.textContent.replace(/,/g,''))||0;
+    if(current!==target){
+      el.textContent = target.toLocaleString();
+    }
+  };
+  animateNum(document.getElementById('stat-total'), totalCount);
+
+  // Rate
+  const now = Date.now();
+  rateBuffer = rateBuffer.filter(t=>now-t<5000);
+  const rate = (rateBuffer.length / 5).toFixed(1);
+  document.getElementById('stat-rate').textContent = rate;
+
+  // Top target
+  const topTarget = Object.entries(countryCounts).sort((a,b)=>b[1]-a[1])[0];
+  if(topTarget) document.getElementById('stat-target').textContent = (COUNTRY_FLAGS[topTarget[0]]||'')+''+topTarget[0];
+
+  // Top attack
+  const topType = Object.entries(typeCounts).sort((a,b)=>b[1]-a[1])[0];
+  if(topType){
+    const at = ATTACK_TYPES.find(a=>a.id===topType[0]);
+    document.getElementById('stat-attack').textContent = at?at.name:topType[0];
+    if(at) document.getElementById('stat-attack').style.color = at.color;
+  }
+
+  // Threat level
+  const r = parseFloat(rate);
+  let level = 'LOW';
+  if(r>3) level='MEDIUM';
+  if(r>5) level='HIGH';
+  if(r>8) level='CRITICAL';
+  const ind = document.getElementById('threat-indicator');
+  ind.className = 'threat-level threat-'+level;
+  document.getElementById('threat-text').textContent = level;
+
+  // Net stats
+  const countries = new Set(allAttacks.map(a=>a.srcCountry));
+  const ips = new Set(allAttacks.map(a=>a.srcIP));
+  document.getElementById('net-stats').innerHTML = `
+    Active Sources: <span style="color:var(--neon-blue)">${countries.size}</span><br>
+    Unique IPs: <span style="color:var(--neon-blue)">${ips.size}</span><br>
+    Active Arcs: <span style="color:var(--neon-green)">${activeAttacks.length}</span><br>
+    Events Logged: <span style="color:var(--text-primary)">${allAttacks.length}</span>
+  `;
+
+  // Update filter counts
+  ATTACK_TYPES.forEach(at=>{
+    const el = document.querySelector(`[data-count="${at.id}"]`);
+    if(el) el.textContent = typeCounts[at.id]||0;
+  });
+}
+
+// === SIMULATION ENGINE ===
+function tick() {
+  const numAttacks = 1 + Math.floor(Math.random()*3);
+  for(let i=0;i<numAttacks;i++){
+    const atk = generateAttack();
+    allAttacks.push(atk);
+    activeAttacks.push(atk);
+    totalCount++;
+    rateBuffer.push(Date.now());
+
+    countryCounts[atk.tgtCountry] = (countryCounts[atk.tgtCountry]||0)+1;
+    sourceCountryCounts[atk.srcCountry] = (sourceCountryCounts[atk.srcCountry]||0)+1;
+    typeCounts[atk.type.id] = (typeCounts[atk.type.id]||0)+1;
+
+    addFeedItem(atk);
+    timelineData[timelineData.length-1]++;
+  }
+
+  // Keep allAttacks bounded
+  if(allAttacks.length > 2000) allAttacks = allAttacks.slice(-1500);
+
+  updateStats();
+
+  const delay = 400 + Math.random()*1200;
+  setTimeout(tick, delay);
+}
+
+// === TIMELINE SHIFT ===
+setInterval(()=>{
+  timelineData.push(0);
+  if(timelineData.length>60) timelineData.shift();
+  updateCharts();
+},2000);
+
+// === FILTERS ===
+function initFilters() {
+  const container = document.getElementById('attack-type-filters');
+  ATTACK_TYPES.forEach(at=>{
+    const div = document.createElement('div');
+    div.className = 'attack-filter';
+    div.style.setProperty('--filter-color', at.color);
+    div.innerHTML = `<input type="checkbox" checked id="f-${at.id}" onchange="toggleType('${at.id}',this.checked)"><div class="check" style="border-color:${at.color}"></div><span class="name">${at.name}</span><span class="count" data-count="${at.id}">0</span>`;
+    div.onclick = (e)=>{ if(e.target.tagName!=='INPUT'){const cb=div.querySelector('input');cb.checked=!cb.checked;cb.dispatchEvent(new Event('change'));}};
+    container.appendChild(div);
+  });
+
+  // Country selects
+  const srcSel = document.getElementById('filter-source');
+  const tgtSel = document.getElementById('filter-target');
+  Object.entries(COUNTRY_NAMES).sort((a,b)=>a[1].localeCompare(b[1])).forEach(([code,name])=>{
+    srcSel.add(new Option(`${COUNTRY_FLAGS[code]||''} ${name}`,code));
+    tgtSel.add(new Option(`${COUNTRY_FLAGS[code]||''} ${name}`,code));
+  });
+  srcSel.onchange = ()=>{filters.source=srcSel.value;};
+  tgtSel.onchange = ()=>{filters.target=tgtSel.value;};
+}
+
+function toggleType(id,checked) {
+  if(checked) filters.types.add(id); else filters.types.delete(id);
+}
+function toggleSev(el) {
+  el.classList.toggle('active');
+  const sev = el.dataset.sev;
+  if(el.classList.contains('active')) filters.severities.add(sev); else filters.severities.delete(sev);
+}
+function applyFilters() {
+  filters.ip = document.getElementById('ip-search').value;
+}
+
+// === BOTTOM BAR ===
+function toggleBottom() {
+  const bb = document.getElementById('bottom-bar');
+  bb.classList.toggle('collapsed'); bb.classList.toggle('expanded');
+}
+function switchBottomTab(tab) {
+  document.querySelectorAll('.bottom-tab').forEach(t=>t.classList.remove('active'));
+  event.target.classList.add('active');
+  if(tab==='analytics'){
+    document.getElementById('analytics-panel').classList.add('active');
+    document.getElementById('ip-detail-panel').classList.add('hidden');
+  } else {
+    document.getElementById('analytics-panel').classList.remove('active');
+    document.getElementById('ip-detail-panel').classList.remove('hidden');
+  }
+}
+
+// === MAP LAYERS ===
+function toggleMapLayer(btn,layer) {
+  btn.classList.toggle('active');
+  mapLayers[layer] = !mapLayers[layer];
+}
+function toggleAnalytics() {
+  const bb = document.getElementById('bottom-bar');
+  bb.classList.remove('collapsed'); bb.classList.add('expanded');
+  switchBottomTab('analytics');
+  document.querySelectorAll('.bottom-tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.bottom-tab')[1].classList.add('active');
+}
+
+// === CHARTS ===
+function initCharts() {
+  Chart.defaults.color = '#7a8ba8';
+  Chart.defaults.borderColor = '#1a2744';
+  Chart.defaults.font.family = "'JetBrains Mono', monospace";
+  Chart.defaults.font.size = 10;
+
+  timelineChart = new Chart(document.getElementById('chart-timeline'),{
+    type:'line',
+    data:{labels:new Array(60).fill(''),datasets:[{data:timelineData,borderColor:'#00f0ff',backgroundColor:'#00f0ff15',fill:true,tension:.4,pointRadius:0,borderWidth:1.5}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{display:false},y:{beginAtZero:true,grid:{color:'#1a274433'}}},animation:{duration:0}}
+  });
+
+  donutChart = new Chart(document.getElementById('chart-donut'),{
+    type:'doughnut',
+    data:{labels:ATTACK_TYPES.map(a=>a.name),datasets:[{data:ATTACK_TYPES.map(()=>0),backgroundColor:ATTACK_TYPES.map(a=>a.color),borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{boxWidth:8,padding:6,font:{size:9}}}},cutout:'65%',animation:{duration:0}}
+  });
+
+  countriesChart = new Chart(document.getElementById('chart-countries'),{
+    type:'bar',
+    data:{labels:[],datasets:[{data:[],backgroundColor:'#00f0ff60',borderColor:'#00f0ff',borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{grid:{color:'#1a274433'}},y:{grid:{display:false}}},animation:{duration:0}}
+  });
+}
+
+function updateCharts() {
+  if(!timelineChart) return;
+  timelineChart.data.datasets[0].data = [...timelineData];
+  timelineChart.update();
+
+  donutChart.data.datasets[0].data = ATTACK_TYPES.map(a=>typeCounts[a.id]||0);
+  donutChart.update();
+
+  const sorted = Object.entries(sourceCountryCounts).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  countriesChart.data.labels = sorted.map(([c])=>(COUNTRY_FLAGS[c]||'')+' '+c);
+  countriesChart.data.datasets[0].data = sorted.map(([,v])=>v);
+  countriesChart.update();
+}
+
+// === REAL DATA INTEGRATION ===
+let useRealData = false;
+let realDataAvailable = false;
+let lastRealFeedIds = new Set();
+
+async function checkRealDataAPI() {
+  try {
+    const resp = await fetch('/api/health');
+    if (!resp.ok) return false;
+    const data = await resp.json();
+    return data.status === 'ok' && data.feeds;
+  } catch { return false; }
+}
+
+function toggleDataSource() {
+  if (!realDataAvailable) {
+    document.getElementById('stat-source').textContent = 'CHECKING...';
+    checkRealDataAPI().then(ok => {
+      realDataAvailable = ok;
+      if (ok) {
+        useRealData = true;
+        document.getElementById('stat-source').textContent = 'LIVE FEEDS';
+        document.getElementById('stat-source').style.color = 'var(--neon-green)';
+        document.getElementById('data-source-card').style.borderColor = '#00ff8844';
+        fetchRealFeed();
+        fetchRealStats();
+      } else {
+        document.getElementById('stat-source').textContent = 'API OFFLINE';
+        document.getElementById('stat-source').style.color = 'var(--neon-red)';
+        setTimeout(() => {
+          document.getElementById('stat-source').textContent = 'SIMULATED';
+          document.getElementById('stat-source').style.color = 'var(--neon-yellow)';
+        }, 2000);
+      }
+    });
+    return;
+  }
+  useRealData = !useRealData;
+  if (useRealData) {
+    document.getElementById('stat-source').textContent = 'LIVE FEEDS';
+    document.getElementById('stat-source').style.color = 'var(--neon-green)';
+    document.getElementById('data-source-card').style.borderColor = '#00ff8844';
+    fetchRealFeed();
+  } else {
+    document.getElementById('stat-source').textContent = 'SIMULATED';
+    document.getElementById('stat-source').style.color = 'var(--neon-yellow)';
+    document.getElementById('data-source-card').style.borderColor = '#ffd60a44';
+  }
+}
+
+async function fetchRealFeed() {
+  if (!useRealData) return;
+  try {
+    const resp = await fetch('/api/feed');
+    if (!resp.ok) return;
+    const events = await resp.json();
+    let newCount = 0;
+    // Process events in reverse so newest are last processed
+    for (const evt of events.reverse()) {
+      if (lastRealFeedIds.has(evt.id)) continue;
+      lastRealFeedIds.add(evt.id);
+      if (lastRealFeedIds.size > 1000) {
+        const arr = [...lastRealFeedIds];
+        lastRealFeedIds = new Set(arr.slice(-500));
+      }
+      newCount++;
+      // Create attack arc on map
+      const atk = {
+        id: evt.id,
+        timestamp: new Date(evt.timestamp),
+        srcIP: evt.source_ip,
+        srcCountry: evt.source_country,
+        srcCity: evt.source_city,
+        srcLat: evt.source_lat,
+        srcLon: evt.source_lon,
+        tgtCountry: evt.target_country,
+        tgtCity: evt.target_city,
+        tgtLat: evt.target_lat,
+        tgtLon: evt.target_lon,
+        type: {
+          id: evt.threat_type,
+          name: evt.threat_type.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),
+          color: evt.color || '#00f0ff'
+        },
+        severity: evt.severity === 'critical' ? 'crit' : evt.severity === 'medium' ? 'med' : evt.severity,
+        progress: 0,
+        alive: true,
+        opacity: 1,
+        isReal: true,
+        port: evt.port,
+        service: evt.service,
+        source_isp: evt.source_isp,
+        source_asn: evt.source_asn,
+        attackCount: evt.attack_count,
+        feedSource: evt.source
+      };
+      activeAttacks.push(atk);
+      allAttacks.push(atk);
+      totalCount++;
+      rateBuffer.push(Date.now());
+      countryCounts[atk.tgtCountry] = (countryCounts[atk.tgtCountry]||0)+1;
+      sourceCountryCounts[atk.srcCountry] = (sourceCountryCounts[atk.srcCountry]||0)+1;
+      typeCounts[atk.type.id] = (typeCounts[atk.type.id]||0)+1;
+      addRealFeedItem(atk);
+    }
+    if (newCount > 0) updateStats();
+  } catch(e) { console.warn('Real feed fetch error:', e); }
+  setTimeout(fetchRealFeed, 5000);
+}
+
+function addRealFeedItem(atk) {
+  const list = document.getElementById('feed-list');
+  const el = document.createElement('div');
+  el.className = 'feed-item';
+  el.style.borderLeftColor = atk.type.color;
+  const ts = atk.timestamp.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const sevMap = {low:'#00ff88',med:'#ffd60a',high:'#ff9500',crit:'#ff2255'};
+  const sevCol = sevMap[atk.severity] || '#7a8ba8';
+  const sevBg = sevCol + '30';
+  const flag = COUNTRY_FLAGS[atk.srcCountry] || '';
+  const tgtFlag = COUNTRY_FLAGS[atk.tgtCountry] || '';
+  const realBadge = atk.isReal ? '<span style="font-size:8px;padding:1px 4px;background:#00ff8820;color:#00ff88;border-radius:2px;margin-left:4px">REAL</span>' : '';
+  const sourceBadge = atk.feedSource ? `<span style="font-size:8px;padding:1px 4px;background:#00f0ff15;color:#00f0ff;border-radius:2px;margin-left:3px">${atk.feedSource.toUpperCase()}</span>` : '';
+  el.innerHTML = `<div class="fi-top"><span class="fi-type" style="color:${atk.type.color}">${atk.type.name}</span>${realBadge}${sourceBadge}<span class="fi-sev" style="background:${sevBg};color:${sevCol}">${atk.severity.toUpperCase()}</span><span class="fi-time">${ts}</span></div><div class="fi-detail">${flag} <span class="ip">${atk.srcIP}</span> → ${tgtFlag} ${atk.tgtCity}, ${atk.tgtCountry}${atk.port ? ' :'+atk.port : ''}</div>`;
+  el.onclick = () => showRealIPDetail(atk);
+  list.prepend(el);
+  while(list.children.length > 100) list.lastChild.remove();
+  document.getElementById('feed-count').textContent = `${list.children.length} events`;
+}
+
+function showRealIPDetail(atk) {
+  selectedAttack = atk;
+  const bb = document.getElementById('bottom-bar');
+  bb.classList.remove('collapsed'); bb.classList.add('expanded');
+
+  const threatScore = atk.severity==='crit'?85+Math.floor(Math.random()*15):atk.severity==='high'?60+Math.floor(Math.random()*25):atk.severity==='med'?30+Math.floor(Math.random()*30):Math.floor(Math.random()*30);
+
+  document.getElementById('ip-info-content').innerHTML = `
+    <div class="ip-row"><span class="k">IP Address</span><span class="v" style="color:var(--neon-blue)">${atk.srcIP}</span></div>
+    <div class="ip-row"><span class="k">ASN</span><span class="v">${atk.source_asn || 'N/A'}</span></div>
+    <div class="ip-row"><span class="k">ISP</span><span class="v">${atk.source_isp || 'N/A'}</span></div>
+    <div class="ip-row"><span class="k">Location</span><span class="v">${COUNTRY_FLAGS[atk.srcCountry]||''} ${atk.srcCity}, ${COUNTRY_NAMES[atk.srcCountry]||atk.srcCountry}</span></div>
+    <div class="ip-row"><span class="k">Target</span><span class="v">${COUNTRY_FLAGS[atk.tgtCountry]||''} ${atk.tgtCity}, ${COUNTRY_NAMES[atk.tgtCountry]||atk.tgtCountry}</span></div>
+    <div class="ip-row"><span class="k">Attack</span><span class="v" style="color:${atk.type.color}">${atk.type.name}</span></div>
+    <div class="ip-row"><span class="k">Port/Service</span><span class="v">${atk.port || '—'} / ${atk.service || '—'}</span></div>
+    <div class="ip-row"><span class="k">Feed Source</span><span class="v" style="color:var(--neon-green)">${(atk.feedSource||'simulation').toUpperCase()}</span></div>
+    <div class="ip-row"><span class="k">DShield Reports</span><span class="v">${atk.attackCount || '—'}</span></div>
+    <div class="ip-row"><span class="k">Data</span><span class="v" style="color:${atk.isReal?'var(--neon-green)':'var(--neon-yellow)}'}">${atk.isReal?'REAL INTELLIGENCE':'SIMULATED'}</span></div>
+  `;
+  drawGauge(threatScore);
+
+  // If real data, try to fetch more IP intel from API
+  if (atk.isReal) {
+    fetch('/api/geolocate/' + atk.srcIP).then(r=>r.json()).then(geo=>{
+      if (geo && !geo.error) {
+        document.getElementById('ip-info-content').innerHTML += `
+          <div style="margin-top:8px;padding-top:6px;border-top:1px solid #1a2744">
+            <div class="ip-row"><span class="k">Org</span><span class="v">${geo.org||'—'}</span></div>
+          </div>
+        `;
+      }
+    }).catch(()=>{});
+  }
+
+  const hist = allAttacks.filter(a=>a.srcCountry===atk.srcCountry).slice(-10);
+  document.getElementById('ip-history').innerHTML = hist.map(h=>{
+    const ts = h.timestamp.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const badge = h.isReal ? ' <span style="color:#00ff88;font-size:8px">●</span>' : '';
+    return `<div style="padding:3px 0;font-size:10px;border-bottom:1px solid #1a274433"><span style="color:${h.type.color}">${h.type.name}</span> <span style="color:var(--text-dim)">${ts}</span> → ${COUNTRY_FLAGS[h.tgtCountry]||''} ${h.tgtCity}${badge}</div>`;
+  }).join('');
+}
+
+async function fetchRealStats() {
+  if (!useRealData) return;
+  try {
+    const resp = await fetch('/api/stats');
+    if (!resp.ok) return;
+    const stats = await resp.json();
+    // Update threat level from real DShield infocon
+    if (stats.threat_level) {
+      const ind = document.getElementById('threat-indicator');
+      ind.className = 'threat-level threat-' + stats.threat_level;
+      document.getElementById('threat-text').textContent = stats.threat_level;
+    }
+  } catch(e) {}
+  setTimeout(fetchRealStats, 15000);
+}
+
+// Auto-detect real data API on boot
+async function autoDetectAPI() {
+  const ok = await checkRealDataAPI();
+  if (ok) {
+    realDataAvailable = true;
+    useRealData = true;
+    document.getElementById('stat-source').textContent = 'LIVE FEEDS';
+    document.getElementById('stat-source').style.color = 'var(--neon-green)';
+    document.getElementById('data-source-card').style.borderColor = '#00ff8844';
+    fetchRealFeed();
+    fetchRealStats();
+  }
+}
+
+// === BOOT ===
+window.addEventListener('DOMContentLoaded',()=>{
+  initMatrix();
+  initMap();
+  initFilters();
+  initCharts();
+  setTimeout(tick, 500);
+  // Try to connect to real data backend
+  setTimeout(autoDetectAPI, 2000);
+});
+</script>
+</body>
+</html>
